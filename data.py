@@ -1,13 +1,13 @@
 """All learning content in one place (Lesson 5 · Happy Birthday Around the World)."""
 
 # ------------------------------------------------------------------ Introduction
-# Replace "image" with a file path (e.g. "assets/mexico.jpg") to show a real photo.
+# "image": photo file in the assets folder (leave "" to show a simple drawing instead).
 CUSTOMS = [
-    {"country": "Mexico", "scene": "눈을 가리고 막대로 사탕이 가득 든 인형을 두드리는 모습", "image": "",
+    {"country": "Mexico", "scene": "눈을 가리고 막대로 사탕이 가득 든 인형을 두드리는 모습", "image": "assets/mexico_pinata.png",
      "hint": "멕시코에서 특별한 날 친구들과 함께 즐기는 피냐타(Piñata) 놀이입니다."},
-    {"country": "Korea", "scene": "아침 식탁에 정성스럽게 차려진 따뜻한 미역국", "image": "",
+    {"country": "Korea", "scene": "아침 식탁에 정성스럽게 차려진 따뜻한 미역국", "image": "assets/korea_seaweed_soup.png",
      "hint": "한국에서 어머니의 은혜를 기억하며 이 날 아침에 먹는 음식입니다."},
-    {"country": "China", "scene": "자르지 않고 길게 후루룩 먹는 긴 국수(장수면)", "image": "",
+    {"country": "China", "scene": "자르지 않고 길게 후루룩 먹는 긴 국수(장수면)", "image": "assets/china_long_noodles.png",
      "hint": "중국에서 오래오래 건강하게 살기를 바라며 이 날 먹는 국수입니다."},
 ]
 KEYWORD = {
