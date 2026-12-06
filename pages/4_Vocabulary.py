@@ -31,11 +31,25 @@ with t_cards:
             ui.html(f'<div style="text-align:center;padding:20px 0 8px"><span class="bp-badge hard">{v["pos"]}</span>'
                     f'<div style="font-size:1.7rem;font-weight:700;margin-top:8px">{v["ko"]}</div>'
                     f'<div style="color:#55555B;margin-top:10px;font-size:1.08rem">{v["ex"]}</div></div>')
-            _, c1, c2, _ = st.columns([.6, 1, 1, .6])
-            with c1:
-                ui.speak(v["word"], label="Word")
-            with c2:
-                ui.speak(v["ex"], label="Example")
+            # word + example audio buttons, centered under the card
+            ui.embed(f"""
+<html><body style="margin:0;background:transparent;font-family:-apple-system,Segoe UI,Roboto,sans-serif">
+<style>
+.row{{display:flex;justify-content:center;gap:10px}}
+button{{font:600 13px -apple-system,Segoe UI,Roboto,sans-serif;height:34px;border-radius:10px;border:1px solid #C0157A;
+ background:#C0157A;color:#fff;padding:0 14px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}}
+button.alt{{background:#fff;color:#C0157A}}
+</style>
+<div class="row">
+ <button id="w"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>Word</button>
+ <button id="e" class="alt"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>Example</button>
+</div>
+<script>
+const say=t=>{{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=0.9;
+ const v=speechSynthesis.getVoices().find(v=>/en[-_]US/i.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u);}};
+document.getElementById('w').onclick=()=>say({json.dumps(v["word"])});
+document.getElementById('e').onclick=()=>say({json.dumps(v["ex"])});
+</script></body></html>""", 42)
         b1, b2, b3 = st.columns(3)
         if b1.button("Previous", icon=":material/arrow_back:", width="stretch"):
             ss.fc_i = (ss.fc_i - 1) % len(WORDS); ss.fc_back = False; st.rerun()
