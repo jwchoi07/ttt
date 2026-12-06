@@ -69,9 +69,11 @@ if ss.user:
     got = ui.items_earned()
     for col, (key, label) in zip(cols, ui.PARTY_ITEMS):
         with col.container(key=f"card_item_{key}"):
-            ui.html(f'<div class="bp-tile" style="{"" if key in got else "background:#F2F2F4;color:#C7C7CC"}">'
-                    f'{ui.icon_svg(key, 24)}</div><div style="margin-top:8px;font-weight:600">{label}</div>'
-                    f'<div style="color:#6E6E73;font-size:.85rem">{"Collected" if key in got else "Not yet"}</div>')
+            ui.html(ui.prize(key, label, key in got, "Collected" if key in got else "Not yet"))
+    if "_axo" not in ss:
+        ui.react("celebrate" if len(ss.done) == len(ui.MISSIONS) else "default",
+                 "파티 준비 끝!" if len(ss.done) == len(ui.MISSIONS) else f"안녕 {ss.nickname}! 같이 파티 준비하자!")
+    ui.dock()
     st.stop()
 
 # ================================================================ logged out
@@ -156,3 +158,5 @@ with right:
                         st.error("This ID is already taken.", icon=":material/error:")
                     else:
                         st.error(f"Sign-up failed: {result.get('error')}", icon=":material/error:")
+
+ui.dock()
