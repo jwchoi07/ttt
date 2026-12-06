@@ -1,7 +1,8 @@
 """Page 1 — Log in / Sign up (Birthday Party Mission)
 
-All member accounts are stored in one Google Sheet (worksheet "users").
-The admin account (set in Streamlit Secrets) can see every member at once.
+All member accounts are stored in one Google Sheet (tab "users"),
+reached through a Google Apps Script web app (URL in Streamlit Secrets).
+The admin account (also in Secrets) can see every member at once.
 
 This is a class-project prototype: passwords are stored as plain text on purpose
 to keep it simple. Do not use real passwords.
@@ -11,48 +12,39 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+import requests
 import streamlit as st
-from streamlit_gsheets import GSheetsConnection
 
 st.set_page_config(page_title="Birthday Party Mission", page_icon="🎂")
 
 COLUMNS = ["username", "password", "nickname", "created_at", "last_login"]
-WORKSHEET = "users"
+try:
+    SHEET_URL = st.secrets.get("sheet_url", "")
+    ADMIN = st.secrets.get("admin", {})
+except Exception:  # no secrets file at all
+    SHEET_URL, ADMIN = "", {}
 
-conn = st.connection("gsheets", type=GSheetsConnection)
+
+# ---------- Google Sheet (via Apps Script) ----------
+def load_users() -> pd.DataFrame:
+    res = requests.get(SHEET_URL, timeout=15)
+    res.raise_for_status()
+    df = pd.DataFrame(res.json(), columns=COLUMNS)
+    return df.fillna("").astype(str)
 
 
-# ---------- helpers ----------
+def send(payload: dict) -> dict:
+    res = requests.post(SHEET_URL, json=payload, timeout=15)
+    res.raise_for_status()
+    return res.json()
+
+
 def now() -> str:
     return datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M")
 
 
-def clean(value) -> str:
-    """Turn sheet values into plain text (e.g. 1234.0 -> '1234', NaN -> '')."""
-    if pd.isna(value):
-        return ""
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    return str(value).strip()
-
-
-def load_users() -> pd.DataFrame:
-    df = conn.read(worksheet=WORKSHEET, ttl=0)
-    df = df.dropna(how="all")
-    for col in COLUMNS:
-        if col not in df.columns:
-            df[col] = ""
-    df = df[COLUMNS]
-    return df.apply(lambda col: col.map(clean))
-
-
-def save_users(df: pd.DataFrame) -> None:
-    conn.update(worksheet=WORKSHEET, data=df)
-
-
 def is_admin_login(username: str, password: str) -> bool:
-    admin = st.secrets.get("admin", {})
-    return username == admin.get("username") and password == admin.get("password")
+    return bool(ADMIN) and username == ADMIN.get("username") and password == ADMIN.get("password")
 
 
 # ---------- session state ----------
@@ -70,6 +62,10 @@ def log_out():
 # ---------- page ----------
 st.title("🎂 Birthday Party Mission")
 st.caption("Lesson 5 · Happy Birthday Around the World")
+
+if not SHEET_URL:
+    st.error("sheet_url is missing in Streamlit Secrets.")
+    st.stop()
 
 # Already logged in
 if st.session_state.user:
@@ -126,11 +122,12 @@ with tab_login:
         if match.empty:
             st.error("Wrong ID or password.")
         else:
-            idx = match.index[0]
-            users.loc[idx, "last_login"] = now()
-            save_users(users)
+            try:
+                send({"action": "login", "username": username, "time": now()})
+            except Exception:
+                pass  # logging the time is not essential
             st.session_state.user = username
-            st.session_state.nickname = users.loc[idx, "nickname"] or username
+            st.session_state.nickname = match.iloc[0]["nickname"] or username
             st.session_state.is_admin = False
             st.rerun()
 
@@ -149,23 +146,27 @@ with tab_signup:
             st.error("Please fill in every box.")
         elif new_pw != new_pw2:
             st.error("The two passwords are different.")
-        elif new_id == st.secrets.get("admin", {}).get("username"):
+        elif new_id == ADMIN.get("username"):
             st.error("This ID cannot be used.")
         else:
             try:
-                users = load_users()
-            except Exception as e:
-                st.error(f"Could not read the Google Sheet: {e}")
-                st.stop()
-
-            if new_id in users["username"].values:
-                st.error("This ID is already taken.")
-            else:
-                new_row = pd.DataFrame([{
+                result = send({
+                    "action": "signup",
                     "username": new_id,
                     "password": new_pw,
                     "nickname": new_nick,
                     "created_at": now(),
+                })
+            except Exception as e:
+                st.error(f"Could not save to the Google Sheet: {e}")
+                st.stop()
+
+            if result.get("ok"):
+                st.success("Sign-up complete! Go to the **Log in** tab.")
+            elif result.get("error") == "taken":
+                st.error("This ID is already taken.")
+            else:
+                st.error(f"Sign-up failed: {result.get('error')}")
                     "last_login": "",
                 }])
                 save_users(pd.concat([users, new_row], ignore_index=True))
