@@ -23,40 +23,153 @@ def keep(field: str):
 
 MONTHS = "|".join(data.MONTHS)
 ORD_WORDS = ("first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|"
-             "fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty-\\w+|thirtieth|thirty-first")
-FONT_CSS = ("<link href='https://fonts.googleapis.com/css2?family=Gaegu&family=Nanum+Pen+Script&family=Gowun+Dodum"
-            "&family=Gowun+Batang&display=swap' rel='stylesheet'>")
+             "fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty-first|twenty-second|twenty-third|"
+             "twenty-fourth|twenty-fifth|twenty-sixth|twenty-seventh|twenty-eighth|twenty-ninth|thirtieth|thirty-first")
+BAD_ORD_WORDS = {"oneth": "first", "twoth": "second", "threeth": "third", "fiveth": "fifth", "eightth": "eighth",
+                 "nineth": "ninth", "twelveth": "twelfth", "twentyth": "twentieth", "thirtyth": "thirtieth",
+                 "twenty-oneth": "twenty-first", "twenty-twoth": "twenty-second", "twenty-threeth": "twenty-third",
+                 "twenty-fiveth": "twenty-fifth", "twenty-nineth": "twenty-ninth", "thirty-oneth": "thirty-first",
+                 "fristh": "first", "secondth": "second", "thirdth": "third", "fourthth": "fourth"}
+TYPOS = {"becuse": "because", "becase": "because", "beacause": "because", "bacause": "because", "becouse": "because",
+         "beacuse": "because", "brithday": "birthday", "birtday": "birthday", "bithday": "birthday", "birth day": "birthday",
+         "seeweed": "seaweed", "seaweeds soup": "seaweed soup", "frend": "friend", "freind": "friend",
+         "hapy": "happy", "celebrat ": "celebrate ", "wat ": "what ", "wich": "which", "thier": "their"}
+SUBJ = r"(?:i|you|he|she|it|we|they|people|koreans|mexicans|your\s+\w+|my\s+\w+)"
+BASE_VERBS = "eat|celebrate|like|have|make|give|sing|wear|go|want|live|cook|drink|get|do|play|visit|remember|open|blow|say"
+S_VERBS = "eats|celebrates|likes|has|makes|gives|sings|wears|goes|wants|lives|cooks|drinks|gets|does|plays|visits|remembers|opens|blows|says"
+PROPER = ("korea", "korean", "koreans", "mexico", "mexican", "china", "chinese", "sofia")
+
+
+def ordinal_suffix(n: int) -> str:
+    if 10 <= n % 100 <= 20:
+        return "th"
+    return {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+
+
+def sentences(text: str):
+    return [x.strip() for x in re.findall(r"[^.!?]+[.!?]?", text) if x.strip()]
 
 
 # ---------------------------------------------------------------- tutor
 def tutor_check(intro: str, body: str, concl: str):
-    full = f"{intro} {body} {concl}".strip()
+    """Rule-based checks. Every '통과' appears only when no matching error was found."""
+    full = " ".join(t.strip() for t in (intro, body, concl) if t.strip())
     if not full:
         return [("tip", "아직 작성된 문장이 없어요! 도입 칸에 <code>Dear Sofia, Hi! My birthday is on ...</code> 부터 적어볼까요?")]
     out, low = [], full.lower()
-    out.append(("good", "<b>인사 통과!</b> Dear로 편지를 시작했어요.") if low.startswith("dear")
-               else ("tip", "<b>인사 제안:</b> 도입을 <code>Dear Sofia,</code>로 시작해 보세요."))
-    bad = [b for b in re.findall(r"\b\d*(?:1th|2th|3th|1nd|1rd|2st|2rd|3st|3nd)\b", low) if not re.fullmatch(r"\d*1[123]th", b)]
-    if bad:
-        out.append(("tip", f"<b>서수 철자 확인:</b> <code>{bad[0]}</code> → 1st, 2nd, 3rd (11th, 12th, 13th)로 써요."))
-    elif re.search(rf"\b({MONTHS})\s+(\d{{1,2}}(st|nd|rd|th)|{ORD_WORDS})\b", full, re.I):
+    code = lambda x: f"<code>{htmlmod.escape(x)}</code>"
+
+    # 1. greeting
+    out.append(("good", "<b>인사 통과!</b> Dear로 편지를 시작했어요.") if re.match(r"dear\b", low)
+               else ("tip", f"<b>인사 제안:</b> 도입을 {code('Dear Sofia,')}로 시작해 보세요."))
+
+    # 2. ordinal dates
+    date_err = []
+    for m in re.finditer(r"\b(\d{1,2})\s*(st|nd|rd|th)\b", low):
+        n, suf = int(m.group(1)), m.group(2)
+        if n < 1 or n > 31:
+            date_err.append(f"{code(m.group(0))} → 날짜는 1~31 사이로 써요.")
+        elif suf != ordinal_suffix(n):
+            date_err.append(f"{code(m.group(0))} → {code(f'{n}{ordinal_suffix(n)}')}")
+    for wrong, right in BAD_ORD_WORDS.items():
+        if re.search(rf"\b{wrong}\b", low):
+            date_err.append(f"{code(wrong)} → {code(right)}")
+    for m in re.finditer(rf"\b(in|at)\s+({MONTHS})\s+(\d{{1,2}}|{ORD_WORDS})", full, re.I):
+        date_err.append(f"{code(m.group(0))} → 날짜 앞에는 {code('on')}을 써요. ({code('on ' + m.group(2) + ' ...')})")
+    for m in re.finditer(rf"\b({MONTHS})\b", full, re.I):
+        if m.group(1)[0].islower():
+            date_err.append(f"{code(m.group(1))} → 달 이름은 대문자로 시작해요. ({code(m.group(1).capitalize())})")
+            break
+    has_date = (re.search(rf"\b({MONTHS})\s+(the\s+)?(\d{{1,2}}\s*(st|nd|rd|th)|{ORD_WORDS})\b", full, re.I)
+                or re.search(rf"\b(\d{{1,2}}\s*(st|nd|rd|th)|{ORD_WORDS})\s+of\s+({MONTHS})\b", full, re.I))
+    bare = re.search(rf"\b({MONTHS})\s+(\d{{1,2}})(?!\s*(st|nd|rd|th))\b", full, re.I)
+    if date_err:
+        out.append(("tip", "<b>날짜 표현 확인:</b><br>" + "<br>".join(dict.fromkeys(date_err))))
+    elif bare:
+        out.append(("tip", f"<b>서수 빠짐:</b> {code(bare.group(0))} → 숫자 뒤에 st/nd/rd/th를 붙여요. "
+                           f"({code(bare.group(0) + ordinal_suffix(int(bare.group(2))))})"))
+    elif has_date:
         out.append(("good", "<b>서수 날짜 표현 통과!</b> 달 이름과 서수 날짜를 정확하게 썼어요."))
     else:
-        out.append(("tip", "<b>날짜 수정 제안:</b> 생일 날짜는 <code>July 15th</code> 또는 <code>May 3rd</code>처럼 <b>달 + 서수</b>로 적어주세요!"))
-    out.append(("good", "<b>이유 설명(because) 통과!</b> 풍습의 이유를 잘 연결했어요.") if re.search(r"\bbecause\b", low)
-               else ("tip", "<b>이유 보완 제안:</b> 본론에 <code>because</code>를 넣어 한국 생일 풍습의 이유를 설명해 보세요!"))
-    if re.search(r"\b(when|what|why|where|who|how)\b[^.!?]*\?", low):
+        out.append(("tip", f"<b>날짜 수정 제안:</b> 생일 날짜는 {code('July 15th')} 또는 {code('May 3rd')}처럼 <b>달 + 서수</b>로 적어주세요!"))
+
+    # 3. because
+    typo_bec = [w for w in TYPOS if TYPOS[w] == "because" and re.search(rf"\b{w}\b", low)]
+    if re.search(r"\bbecause\b", low):
+        out.append(("good", "<b>이유 설명(because) 통과!</b> 풍습의 이유를 잘 연결했어요."))
+    elif typo_bec:
+        out.append(("tip", f"<b>철자 확인:</b> {code(typo_bec[0])} → {code('because')}"))
+    else:
+        out.append(("tip", f"<b>이유 보완 제안:</b> 본론에 {code('because')}를 넣어 한국 생일 풍습의 이유를 설명해 보세요!"))
+
+    # 4. Wh-questions
+    q_err, q_ok = [], False
+    for sent in sentences(full):
+        sl = sent.lower()
+        if not re.match(r"(when|what|why|where|who|how|which)\b", sl):
+            continue
+        if not sent.endswith("?"):
+            q_err.append(f"{code(sent)} → 질문은 물음표(?)로 끝내요.")
+        wo = re.match(rf"(when|what|why|where|how|which)(\s+(time|food|day|kind of \w+|\w+ food))?\s+({SUBJ})\s+(?!do\b|does\b|did\b|is\b|are\b|am\b|was\b|were\b|can\b|will\b)(\w+)", sl)
+        if wo:
+            q_err.append(f"{code(wo.group(0))} → 의문사 뒤에 do/does를 넣어요. (예: {code('What do you eat?')})")
+        agr = re.search(r"\b(does)\s+(you|they|we|i|people)\b|\b(do)\s+(he|she|it|your (?:mom|mother|dad|father|sister|brother|family))\b", sl)
+        if agr:
+            g = agr.group(0)
+            fix = ("do " if g.startswith("does") else "does ") + g.split(" ", 1)[1]
+            q_err.append(f"{code(g)} → {code(fix)}")
+        vs = re.search(rf"\b(do|does|did)\s+({SUBJ})\s+({S_VERBS})\b", sl)
+        if vs:
+            base = re.sub(r"(ies)$", "y", vs.group(3))
+            base = {"has": "have", "does": "do", "goes": "go"}.get(vs.group(3), re.sub(r"s$", "", base))
+            q_err.append(f"{code(vs.group(0))} → do/does 뒤에는 동사원형을 써요. ({code(base)})")
+        if not q_err:
+            q_ok = True
+    if q_err:
+        out.append(("tip", "<b>의문사 질문 확인:</b><br>" + "<br>".join(dict.fromkeys(q_err))))
+    elif q_ok:
         out.append(("good", "<b>의문사 질문 통과!</b> Sofia에게 묻는 질문과 물음표(?)가 잘 쓰였어요."))
     else:
-        out.append(("tip", "<b>질문 추가 제안:</b> 마무리에 <code>What do you eat on your birthday?</code> 처럼 의문사 질문을 넣어보세요!"))
-    wo = re.search(r"\b(what|where|when|why|how)\s+(you|he|she|they|we|people)\s+(eat|do|celebrate|like|have|go|live|want)\b", low)
-    if wo:
-        out.append(("tip", f"<b>어순 확인:</b> <code>{wo.group(0)}</code> → 의문사 뒤에 do/does를 넣어요."))
-    if re.search(r"(^|\s)i(\s|')", full):
-        out.append(("tip", "<b>대문자 확인:</b> 나를 뜻하는 <code>I</code>는 항상 대문자로 써요."))
-    out.append(("good", "<b>끝인사 통과!</b>") if re.search(r"(your friend|love|best wishes|take care)", low)
-               else ("tip", "<b>끝인사 제안:</b> 마지막에 <code>Your friend, 이름</code>을 써 보세요."))
+        out.append(("tip", f"<b>질문 추가 제안:</b> 마무리에 {code('What do you eat on your birthday?')} 처럼 의문사 질문을 넣어보세요!"))
+
+    # 5. grammar in statements: subject-verb agreement
+    sv = []
+    for m in re.finditer(rf"(\w+\s+)?\b(i|we|they|you|people|koreans|mexicans|korean people|mexican people)\s+({S_VERBS})\b", low):
+        if not (m.group(1) or "").strip() in ("do", "does", "did", "can", "will", "to"):
+            sv.append(f"{code(m.group(0).strip())} → 주어가 {code(m.group(2))}이면 동사에 -s를 붙이지 않아요.")
+    for m in re.finditer(rf"(\w+\s+)?\b(he|she|it|my mom|my mother|my dad|my father|my family|everyone)\s+({BASE_VERBS})\b", low):
+        if not (m.group(1) or "").strip() in ("do", "does", "did", "can", "will", "to", "let", "make", "help"):
+            sv.append(f"{code(m.group(0).strip())} → 주어가 {code(m.group(2))}이면 동사에 -s를 붙여요.")
+    if sv:
+        out.append(("tip", "<b>주어-동사 확인:</b><br>" + "<br>".join(dict.fromkeys(sv))))
+
+    # 6. capitals
+    cap = []
+    if re.search(r"(^|[\s,])i([\s',.!?]|$)", full):
+        cap.append(f"나를 뜻하는 {code('I')}는 항상 대문자로 써요.")
+    starts = [x for x in sentences(full) if x[0].islower()]
+    if starts:
+        cap.append(f"{code(starts[0][:30])} → 문장 첫 글자는 대문자로 써요.")
+    names = sorted({m.group(0) for m in re.finditer(r"\b(" + "|".join(PROPER) + r")\b", full)})
+    if names:
+        cap.append(f"{code(names[0])} → 나라·사람 이름은 대문자로 시작해요. ({code(names[0].capitalize())})")
+    if cap:
+        out.append(("tip", "<b>대문자 확인:</b><br>" + "<br>".join(cap)))
+
+    # 7. spelling
+    typos = [w for w in TYPOS if TYPOS[w] != "because" and re.search(rf"\b{w.strip()}\b", low)]
+    if typos:
+        out.append(("tip", "<b>철자 확인:</b> " + ", ".join(f"{code(w.strip())} → {code(TYPOS[w].strip())}" for w in typos)))
+
+    # 8. closing (looked for in the conclusion only)
+    end = (concl or full).lower()
+    out.append(("good", "<b>끝인사 통과!</b>") if re.search(r"(your friend|best wishes|take care|sincerely|love,|from,?\s+\w+\s*$)", end)
+               else ("tip", f"<b>끝인사 제안:</b> 마지막에 {code('Your friend, 이름')}을 써 보세요."))
     return out
+
+
+FONT_CSS = ("<link href='https://fonts.googleapis.com/css2?family=Gaegu&family=Nanum+Pen+Script&family=Gowun+Dodum"
+            "&family=Gowun+Batang&display=swap' rel='stylesheet'>")
 
 
 def letter_card(text: str, font: str, paper: str, color: str, who: str = "", height: int = 230) -> str:
@@ -95,12 +208,15 @@ with left:
                    on_change=keep, args=(key,), **extra)
 with right:
     with st.container(key="card_tutor"):
-        ui.html('<div class="bp-label">글쓰기 튜터</div>')
         bubbles = ss.get("tutor_bubbles") or [("tip", f"<b>{t}:</b><br>{x}") for t, x in data.TUTOR_TIPS]
+        ui.html('<div class="bp-label">AXO의 글쓰기 튜터</div>')
         ui.html("".join(f'<div class="bp-bubble {k}">{m}</div>' for k, m in bubbles))
         c1, c2 = st.columns([1.4, 1])
         if c1.button("내 글 검사받기", type="primary", icon=":material/spellcheck:", width="stretch"):
             ss.tutor_bubbles = tutor_check(ss.get("w_intro", ""), ss.get("w_body", ""), ss.get("w_conclusion", ""))
+            n_tip = sum(k == "tip" for k, _ in ss.tutor_bubbles)
+            ui.react("correct", "완벽해! 이대로 올려도 돼.") if n_tip == 0 else \
+                ui.react("hint", f"고칠 곳이 {n_tip}개 있어. 같이 고쳐 보자!")
             st.rerun()
         if ss.get("tutor_bubbles") and c2.button("팁 보기", width="stretch"):
             ss.tutor_bubbles = None
