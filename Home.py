@@ -167,7 +167,3 @@ with tab_signup:
                 st.error("This ID is already taken.")
             else:
                 st.error(f"Sign-up failed: {result.get('error')}")
-                    "last_login": "",
-                }])
-                save_users(pd.concat([users, new_row], ignore_index=True))
-                st.success("Sign-up complete! Go to the **Log in** tab.")
