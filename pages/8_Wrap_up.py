@@ -67,11 +67,9 @@ got = ui.items_earned()
 cols = st.columns(4)
 for col, (key, label) in zip(cols, ui.PARTY_ITEMS):
     with col.container(key=f"card_res_{key}"):
-        ui.html(f'<div class="bp-tile" style="{"" if key in got else "background:#F2F2F4;color:#C7C7CC"}">{ui.icon_svg(key, 24)}</div>'
-                f'<div style="margin-top:8px;font-weight:600">{label}</div>'
-                f'<div style="color:#6E6E73;font-size:.85rem">{"Collected" if key in got else "Missing"}</div>')
+        ui.html(ui.prize(key, label, key in got, "Collected" if key in got else "Missing"))
 if len(got) == 4:
-    st.success(f"The party is ready! Great job, {ss.nickname}!", icon=":material/celebration:")
+    ui.clear_banner("The party is ready!", f"Great job, {ss.nickname}! 파티 아이템 4개를 모두 모았어요.")
 else:
     missing = [label for key, label in ui.PARTY_ITEMS if key not in got]
     st.info(f"아직 없는 아이템: {', '.join(missing)}. 해당 미션을 끝내면 파티가 완성돼요.", icon=":material/info:")
