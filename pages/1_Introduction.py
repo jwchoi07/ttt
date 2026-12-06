@@ -1,5 +1,7 @@
 """Mission 1 — Introduction: guess the common keyword from three countries' scenes."""
 
+from pathlib import Path
+
 import streamlit as st
 
 import data
@@ -34,11 +36,13 @@ st.caption("각 장면이 어떤 날의 모습인지 추측해 보세요. 'Hint'
 ui.postit("intro_cards", "Look at the three scenes. What special day are they?",
           "세 장면을 보고 어떤 날인지 추측해 보세요.")
 
+ui.html('<style>[class*="st-key-card_custom"] img{border-radius:14px;aspect-ratio:1/1;object-fit:cover}</style>')
 cols = st.columns(3)
 for i, (col, c) in enumerate(zip(cols, data.CUSTOMS), 1):
     with col.container(key=f"card_custom_{i}"):
-        if c["image"]:
-            st.image(c["image"], width="stretch")
+        photo = Path(__file__).resolve().parent.parent / c["image"] if c["image"] else None
+        if photo and photo.exists():
+            st.image(str(photo), width="stretch")
         else:
             ui.html(f'<div style="background:#F6F6F8;border-radius:14px;padding:8px">{art(c["country"])}</div>')
         st.markdown(f"**장면 {i} · {c['country']}**")
