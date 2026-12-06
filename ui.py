@@ -103,7 +103,7 @@ h1,h2,h3{color:var(--ink);letter-spacing:-.02em;}
 [data-testid="stTab"]::after,[data-testid="stTab"]::before{display:none!important;}
 [data-testid="stTab"][aria-selected="true"],[data-baseweb="tab"][aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.10);}
 [data-testid="stTab"] p,[data-testid="stTab"] span{color:inherit!important;}
-[data-baseweb="tab-highlight"],[data-baseweb="tab-border"]{display:none;}
+[data-baseweb="tab-highlight"],[data-baseweb="tab-border"],[data-testid="stTabs"] .react-aria-SelectionIndicator{display:none!important;}
 
 /* page title */
 .bp-title{display:flex;gap:14px;align-items:center;margin:0 0 18px;}
