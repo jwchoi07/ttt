@@ -1,8 +1,7 @@
 """Shared design and helpers for every page.
 
-Style: calm and minimal. Light gray page, white cards, one magenta accent,
-thin line icons, Apple-like segmented tabs. Birthday touches stay small:
-party-item stickers, a cake mark, post-it tips.
+Style: Duolingo-like. Rounded cards and chunky "press-down" buttons, magenta accent,
+Axo the axolotl mascot (axo.py), sticker-style party items and handwritten post-it tips.
 
 Each page starts with:
     import ui
@@ -12,10 +11,15 @@ Each page starts with:
 import json
 import random
 
+import html as _h
+import re
+
 import streamlit as st
 
-INK, INK_2, LINE, BG = "#1C1C1E", "#6E6E73", "#E3E3E8", "#F4F4F6"
-MAG, MAG_DARK, MAG_SOFT = "#C0157A", "#9A0F61", "#FBE8F2"
+import axo
+
+INK, INK_2, LINE, BG = "#2B2230", "#7A6B75", "#F0DCE6", "#FFF8FB"
+MAG, MAG_DARK, MAG_SOFT = "#C0157A", "#8E0F5A", "#FFE4F0"
 
 # ---------------------------------------------------------------- missions
 MISSIONS = [
@@ -78,79 +82,140 @@ def embed(doc: str, height: int) -> None:
 # ---------------------------------------------------------------- css
 _CSS = """
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Gaegu:wght@400;700&family=Patrick+Hand&display=swap');
 :root{--ink:INK;--ink2:INK_2;--line:LINE;--bg:BG;--mag:MAG;--magd:MAG_DARK;--mags:MAG_SOFT;
- --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Apple SD Gothic Neo","Malgun Gothic","Helvetica Neue",Arial,sans-serif;}
-html,body,.stApp,.stMarkdown,button,input,textarea,select{font-family:var(--font);}
-.stApp{background:var(--bg);}
+ --font:"Nunito","Apple SD Gothic Neo","Malgun Gothic","Segoe UI",Roboto,sans-serif;
+ --hand:"Gaegu","Patrick Hand",cursive;--hand-en:"Patrick Hand","Gaegu",cursive;}
+html,body,.stApp,.stMarkdown,button,input,textarea,select,label,p{font-family:var(--font);}
+.stApp{background:var(--bg);color:var(--ink);}
+.stMarkdown p,.stMarkdown li{font-weight:600;}
 [data-testid="stHeader"]{background:transparent;}
-.block-container,[data-testid="stMainBlockContainer"]{max-width:980px;padding-top:2.6rem;}
-[data-testid="stSidebar"]{background:#FAFAFB;border-right:1px solid var(--line);}
-h1,h2,h3{color:var(--ink);letter-spacing:-.02em;}
+.block-container,[data-testid="stMainBlockContainer"]{max-width:1000px;padding-top:2.6rem;}
+[data-testid="stSidebar"]{background:#fff;border-right:2px solid var(--line);}
+h1,h2,h3{color:var(--ink);font-weight:900!important;letter-spacing:-.01em;}
 
 /* cards: containers with key="card_..." */
-[class*="st-key-card"]{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px 22px;
- box-shadow:0 1px 2px rgba(0,0,0,.04);}
+[class*="st-key-card"]{background:#fff;border:2px solid var(--line);border-radius:22px;padding:20px 22px;
+ box-shadow:0 5px 0 var(--line);}
 
-/* buttons */
-.stButton>button,[data-testid="stFormSubmitButton"]>button{border-radius:12px;min-height:42px;font-weight:600;}
-.stButton>button[kind="secondary"]:hover{border-color:var(--mag);color:var(--mag);}
-.stButton>button[kind="primary"]:hover,[data-testid="stFormSubmitButton"]>button[kind="primary"]:hover{background:var(--magd);border-color:var(--magd);}
-[data-baseweb="input"],[data-baseweb="select"]>div,[data-baseweb="textarea"]{border-radius:12px;}
+/* chunky press-down buttons */
+.stButton>button,[data-testid="stFormSubmitButton"]>button,[data-testid="stDownloadButton"]>button{
+ border-radius:16px;min-height:44px;font-weight:800;border:2px solid var(--line);background:#fff;color:var(--ink);
+ box-shadow:0 4px 0 var(--line);transition:transform .06s,box-shadow .06s;}
+.stButton>button:hover,[data-testid="stFormSubmitButton"]>button:hover{border-color:#E7BCD2;color:var(--mag);background:#fff;}
+.stButton>button:active,[data-testid="stFormSubmitButton"]>button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line);}
+.stButton>button[kind="primary"],[data-testid^="stBaseButton-primary"]{background:var(--mag)!important;border-color:var(--mag)!important;
+ color:#fff!important;box-shadow:0 4px 0 var(--magd)!important;}
+.stButton>button[kind="primary"]:hover,[data-testid^="stBaseButton-primary"]:hover{background:#D01C88!important;}
+.stButton>button[kind="primary"]:active,[data-testid^="stBaseButton-primary"]:active{box-shadow:0 1px 0 var(--magd)!important;}
+.stButton>button:disabled{box-shadow:0 4px 0 #EEE6EA!important;opacity:.55;}
+[data-testid="stPageLink"] a{background:#fff;border:2px solid var(--line);border-radius:16px;box-shadow:0 4px 0 var(--line);padding:8px 16px;width:fit-content;}
+[data-testid="stPageLink"] a p{font-weight:800;}
+[data-testid="stPageLink"] a:hover{border-color:#E7BCD2;}
 
-/* Apple-style segmented tabs */
-[data-testid="stTabs"] [role="tablist"],[data-baseweb="tab-list"]{background:#E8E8ED;border-radius:999px;padding:4px;gap:4px;width:fit-content;border:none;margin-bottom:12px;}
-[data-testid="stTab"],[data-baseweb="tab"]{border-radius:999px;padding:7px 16px!important;height:auto;font-weight:600;border:none!important;color:var(--ink2);}
+/* inputs, choices, alerts */
+[data-baseweb="input"],[data-baseweb="select"]>div,[data-baseweb="textarea"]{border-radius:14px!important;border-width:2px!important;}
+[data-testid="stRadioOption"]{background:#fff;border:2px solid var(--line);border-radius:14px;padding:8px 14px;
+ margin:0 8px 8px 0;box-shadow:0 3px 0 var(--line);font-weight:700;}
+[data-testid="stRadioOption"]:has(input:checked){border-color:var(--mag);background:var(--mags);box-shadow:0 3px 0 #E7A6C7;}
+[data-testid="stAlertContainer"]{border-radius:16px;border:2px solid rgba(0,0,0,.05);}
+[data-testid="stMetric"]{background:#fff;border:2px solid var(--line);border-radius:18px;padding:12px 16px;box-shadow:0 4px 0 var(--line);}
+[data-testid="stExpander"] details{border:2px solid var(--line);border-radius:16px;}
+
+/* pill tabs */
+[data-testid="stTabs"] [role="tablist"],[data-baseweb="tab-list"]{background:#FBEAF2;border-radius:999px;padding:5px;gap:4px;width:fit-content;border:none;margin-bottom:12px;}
+[data-testid="stTab"],[data-baseweb="tab"]{border-radius:999px;padding:7px 18px!important;height:auto;font-weight:800;border:none!important;color:var(--ink2);}
 [data-testid="stTab"]::after,[data-testid="stTab"]::before{display:none!important;}
-[data-testid="stTab"][aria-selected="true"],[data-baseweb="tab"][aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.10);}
-[data-testid="stTab"] p,[data-testid="stTab"] span{color:inherit!important;}
+[data-testid="stTab"][aria-selected="true"],[data-baseweb="tab"][aria-selected="true"]{background:#fff;color:var(--mag);box-shadow:0 3px 0 #EBC3D6;}
+[data-testid="stTab"] p,[data-testid="stTab"] span{color:inherit!important;font-weight:800;}
 [data-baseweb="tab-highlight"],[data-baseweb="tab-border"],[data-testid="stTabs"] .react-aria-SelectionIndicator{display:none!important;}
 
 /* page title */
-.bp-title{display:flex;gap:14px;align-items:center;margin:0 0 18px;}
-.bp-tile{width:46px;height:46px;border-radius:14px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--mags);color:var(--mag);}
-.bp-title h1{margin:0;padding:0;font-size:1.9rem;font-weight:700;line-height:1.1;}
-.bp-title p{margin:2px 0 0;color:var(--ink2);font-size:.92rem;}
-.bp-label{font-size:.8rem;font-weight:600;color:var(--ink2);margin:0 0 6px;}
-.bp-badge{display:inline-block;font-size:.72rem;font-weight:700;padding:2px 9px;border-radius:999px;background:#EDEDF1;color:var(--ink2);margin-right:6px;}
+.bp-title{display:flex;gap:14px;align-items:center;margin:0 0 20px;}
+.bp-tile{width:48px;height:48px;border-radius:16px;flex:none;display:flex;align-items:center;justify-content:center;
+ background:var(--mag);color:#fff;box-shadow:0 4px 0 var(--magd);}
+.bp-title h1{margin:0;padding:0;font-size:2rem;font-weight:900;line-height:1.1;}
+.bp-title p{margin:3px 0 0;color:var(--ink2);font-size:.92rem;font-weight:700;}
+.bp-label{font-size:.78rem;font-weight:900;color:var(--mag);margin:0 0 8px;letter-spacing:.06em;}
+.bp-badge{display:inline-block;font-size:.74rem;font-weight:800;padding:3px 10px;border-radius:999px;background:#F4ECF0;color:var(--ink2);margin-right:6px;}
 .bp-badge.hard{background:var(--mags);color:var(--mag);}
 
 /* reading */
 .bp-passage{font-size:1.08rem;line-height:1.95;color:var(--ink);}
-.bp-word{border-bottom:2px dotted var(--mag);font-weight:600;}
-.bp-ev{background:var(--mags);border-radius:4px;padding:1px 2px;}
-.bp-bubble{background:#F6F6F8;border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:10px 12px;margin:0 0 8px;font-size:.92rem;line-height:1.5;}
-.bp-bubble.good{background:#EEF7F0;border-color:#CFE6D5;}
-.bp-bubble.tip{background:#FFF4FA;border-color:#F3C9DF;}
-.bp-bubble code{background:rgba(0,0,0,.05);padding:1px 4px;border-radius:4px;font-size:.85rem;}
+.bp-word{border-bottom:2px dotted var(--mag);font-weight:700;}
+.bp-ev{background:#FFF1A8;border-radius:6px;padding:1px 3px;}
+.bp-bubble{background:#FFF8FB;border:2px solid var(--line);border-radius:18px 18px 18px 6px;padding:10px 14px;margin:0 0 8px;font-size:.92rem;line-height:1.55;font-weight:600;}
+.bp-bubble.good{background:#EAF8EF;border-color:#BFE8CC;}
+.bp-bubble.tip{background:#FFF4E8;border-color:#FFD3A8;}
+.bp-bubble code{background:rgba(255,255,255,.8);color:var(--magd);padding:1px 5px;border-radius:6px;font-size:.85rem;}
 .bp-ko{color:var(--ink2);line-height:1.8;}
 
-/* sidebar progress */
-.bp-side h4{font-size:.78rem;color:var(--ink2);margin:6px 0 8px;font-weight:600;}
-.bp-items{display:flex;gap:8px;margin-bottom:6px;}
-.bp-item{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;border:1px dashed #C7C7CC;color:#C7C7CC;}
-.bp-item.on{border:1px solid var(--mag);background:var(--mags);color:var(--mag);}
+/* sidebar: sticker items + mission path */
+.bp-side h4{font-size:.78rem;color:var(--mag);margin:8px 0 10px;font-weight:900;letter-spacing:.05em;}
+.bp-items{display:flex;gap:10px;margin-bottom:8px;}
+.bp-item{width:46px;height:46px;border-radius:15px;display:flex;align-items:center;justify-content:center;background:#fff;
+ box-shadow:0 0 0 2px #F3E3EC,0 4px 8px rgba(120,60,90,.16);}
+.bp-item:nth-child(1){transform:rotate(-6deg)}.bp-item:nth-child(2){transform:rotate(4deg)}
+.bp-item:nth-child(3){transform:rotate(-3deg)}.bp-item:nth-child(4){transform:rotate(6deg)}
+.bp-item.off{filter:grayscale(1);opacity:.35;box-shadow:0 0 0 2px #EEE;}
 .bp-mlist{list-style:none;padding:0;margin:0;}
-.bp-mlist li{display:flex;align-items:center;gap:8px;font-size:.88rem;color:var(--ink2);padding:3px 0;}
-.bp-mlist li .d{width:16px;height:16px;border-radius:50%;border:1.5px solid #C7C7CC;display:flex;align-items:center;justify-content:center;flex:none;}
+.bp-mlist li{display:flex;align-items:center;gap:10px;font-size:.9rem;font-weight:700;color:var(--ink2);padding:4px 0;}
+.bp-mlist li .d{width:22px;height:22px;border-radius:8px;background:#F4ECF0;display:flex;align-items:center;justify-content:center;flex:none;font-size:.7rem;font-weight:900;}
 .bp-mlist li.on{color:var(--ink);}
-.bp-mlist li.on .d{background:var(--mag);border-color:var(--mag);color:#fff;}
+.bp-mlist li.on .d{background:var(--mag);color:#fff;box-shadow:0 2px 0 var(--magd);}
+.bp-mlist li .clr{margin-left:auto;font-family:var(--hand-en);font-size:.95rem;color:var(--mag);transform:rotate(-6deg);}
 
-/* post-it tips */
-[class*="st-key-postit"]{background:#FFF4FA;border:1px solid #F3C9DF;border-radius:6px;padding:12px 14px 8px;
- transform:rotate(-1deg);box-shadow:0 6px 14px rgba(28,28,30,.08);max-width:380px;position:relative;margin:4px 0 10px;}
-[class*="st-key-postit"]::before{content:"";position:absolute;top:-9px;left:50%;width:64px;height:16px;margin-left:-32px;
- background:rgba(200,200,206,.55);border-radius:2px;transform:rotate(2deg);}
-.pi-t{font-size:1rem;font-weight:600;color:var(--ink);line-height:1.45;}
-.pi-k{font-size:.9rem;color:var(--ink2);margin-top:3px;line-height:1.45;}
-[class*="st-key-postit"] .stButton>button{min-height:30px;padding:2px 12px;font-size:.85rem;background:transparent;border:none;color:var(--mag);}
+/* sticker word + stamp */
+.bp-stk{display:inline-block;font-family:var(--hand-en);font-size:1.45rem;line-height:1;padding:6px 14px;border-radius:14px;color:#fff;
+ box-shadow:0 0 0 3px #fff,0 4px 8px rgba(120,60,90,.2);transform:rotate(-4deg);}
+.bp-stk.correct{background:#2FBF71}.bp-stk.wrong{background:#FF9F43;transform:rotate(3deg)}.bp-stk.hint{background:#FFC93C;color:#5A3B00}
+.bp-stamp{display:inline-block;border:3px solid var(--mag);color:var(--mag);border-radius:14px;padding:2px 12px;
+ font-family:var(--hand-en);font-size:1.7rem;transform:rotate(-10deg);background:rgba(255,255,255,.9);}
+
+/* Axo feedback */
+.bp-fb{display:flex;gap:12px;align-items:center;border-radius:18px;padding:12px 16px;margin:8px 0 4px;border:2px solid;}
+.bp-fb.correct{background:#EAF8EF;border-color:#BFE8CC}.bp-fb.wrong{background:#FFF4E8;border-color:#FFD3A8}.bp-fb.hint{background:#FFF8DB;border-color:#F2DE8A}
+.bp-fb .bp-stk{flex:none}.bp-fb .msg{font-weight:700;line-height:1.5;color:var(--ink)}
+.bp-clear{display:flex;align-items:center;gap:16px;background:#fff;border:2px solid var(--line);border-radius:22px;padding:16px 22px;box-shadow:0 5px 0 var(--line);margin:10px 0 6px;}.bp-clear b{font-size:1.15rem;font-weight:900}.bp-clear p{margin:2px 0 0;color:var(--ink2);font-weight:700}
+.bp-clear .bp-stamp{margin-left:auto}
+
+/* post-it tips (handwritten, taped, Axo peeking) */
+[class*="st-key-postit"]{background:#FFF1A8;border-radius:4px 4px 16px 4px;padding:16px 16px 8px;transform:rotate(-1.5deg);
+ box-shadow:0 8px 14px rgba(120,60,90,.16);max-width:400px;position:relative;margin:16px 0 12px;overflow:visible;}
+[class*="st-key-postit"]::before{content:"";position:absolute;top:-11px;left:50%;width:80px;height:22px;margin-left:-40px;
+ background:rgba(247,182,210,.8);border-radius:2px;transform:rotate(3deg);z-index:2;}
+.pi-t{font-family:var(--hand);font-size:1.35rem;font-weight:700;color:#4A2A12;line-height:1.25;}
+.pi-k{font-family:var(--hand);font-size:1.2rem;color:#8A5A2B;margin-top:4px;line-height:1.3;}
+[class*="st-key-postit"] .stButton>button{min-height:30px;padding:2px 14px;font-family:var(--hand);font-size:1.15rem;font-weight:700;
+ background:#fff;border:none;color:var(--mag);box-shadow:0 3px 0 #E8D27A;}
+
+/* Axo dock: one fixed spot, reacts to activities */
+.bp-dock{position:fixed;right:22px;bottom:16px;z-index:999;width:128px;pointer-events:none;}
+.bp-dock .ax{animation:axbob 2.8s ease-in-out infinite;}
+.bp-dock.correct .ax,.bp-dock.celebrate .ax{animation:axjump .7s ease-out 2;}
+.bp-dock.wrong .ax{animation:axshake .45s ease-in-out 2;}
+@keyframes axbob{50%{transform:translateY(-6px)}}
+@keyframes axjump{30%{transform:translateY(-22px) scale(1.04)}60%{transform:translateY(0)}80%{transform:translateY(-6px)}}
+@keyframes axshake{25%{transform:translateX(-7px) rotate(-4deg)}75%{transform:translateX(7px) rotate(4deg)}}
+.bp-say-bubble{position:absolute;right:96px;bottom:104px;width:max-content;max-width:230px;background:#fff;border:2px solid var(--line);
+ border-radius:18px 18px 4px 18px;padding:8px 14px;font-family:var(--hand);font-size:1.25rem;font-weight:700;line-height:1.25;color:var(--ink);
+ box-shadow:0 4px 0 var(--line);animation:saypop 5s ease forwards;}
+.bp-dock.correct .bp-say-bubble,.bp-dock.celebrate .bp-say-bubble{color:#1E9E5A}.bp-dock.wrong .bp-say-bubble{color:#E07B1A}
+@keyframes saypop{0%{opacity:0;transform:scale(.8)}8%{opacity:1;transform:scale(1)}85%{opacity:1}100%{opacity:0}}
+@media (max-width:760px){.bp-dock{width:84px;right:10px;bottom:8px}.bp-say-bubble{right:66px;bottom:70px;font-size:1.05rem}}
 
 /* landing */
-.bp-hero h1{font-size:2.5rem;line-height:1.08;font-weight:700;margin:6px 0 10px;padding:0;}
+.bp-hero h1{font-size:2.6rem;line-height:1.05;font-weight:900;margin:6px 0 10px;padding:0;}
 .bp-hero h1 em{font-style:normal;color:var(--mag);}
-.bp-hero p{color:var(--ink2);font-size:1.02rem;max-width:36ch;}
+.bp-hero p{color:var(--ink2);font-size:1.02rem;max-width:36ch;font-weight:700;}
 .bp-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
-.bp-chip{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:.88rem;font-weight:600;color:var(--ink);}
+.bp-chip{display:flex;align-items:center;gap:6px;background:#fff;border:2px solid var(--line);border-radius:999px;padding:6px 13px;font-size:.88rem;font-weight:800;color:var(--ink);box-shadow:0 3px 0 var(--line);}
 .bp-chip span{color:var(--mag);display:flex;}
+.bp-say{font-family:var(--hand);font-size:1.3rem;color:var(--mag);margin-top:2px;}
+.bp-prize{text-align:center}.bp-prize .s{display:inline-flex;width:76px;height:76px;border-radius:22px;align-items:center;justify-content:center;background:#fff;
+ box-shadow:0 0 0 2px #F3E3EC,0 6px 10px rgba(120,60,90,.16);transform:rotate(-4deg)}
+.bp-prize .s.off{filter:grayscale(1);opacity:.35}
+.bp-prize b{display:block;margin-top:10px;font-weight:900}.bp-prize small{color:var(--ink2);font-weight:700}
 </style>
 """
 for _k, _v in {"INK_2": INK_2, "INK": INK, "LINE": LINE, "BG": BG, "MAG_DARK": MAG_DARK,
@@ -183,6 +248,7 @@ def complete(key: str) -> None:
         item = MISSION[key][4]
         if item:
             st.toast(f"New party item: {dict(PARTY_ITEMS)[item]}", icon=":material/celebration:")
+        react("celebrate", f"{dict(PARTY_ITEMS)[item]} 획득!" if item else "미션 클리어!")
         fanfare(big=True)
 
 
@@ -256,11 +322,12 @@ def sidebar() -> None:
         postit("sidebar", "Your missions and party items live here. Go from top to bottom.",
                "미션 목록과 모은 파티 아이템이 여기 보여요. 위에서부터 차례로 진행해요.")
         got = items_earned()
-        items = "".join(f'<div class="bp-item{" on" if k in got else ""}" title="{label}">{icon_svg(k, 20)}</div>'
+        items = "".join(f'<div class="bp-item{"" if k in got else " off"}" title="{label}">{axo.item(k, 32)}</div>'
                         for k, label in PARTY_ITEMS)
         rows = "".join(
-            f'<li class="{"on" if k in ss.done else ""}"><span class="d">{icon_svg("check", 11) if k in ss.done else ""}</span>{label}</li>'
-            for k, label, *_ in MISSIONS)
+            f'<li class="{"on" if k in ss.done else ""}"><span class="d">{icon_svg("check", 13) if k in ss.done else i}</span>{label}'
+            f'{"<span class=clr>clear!</span>" if k in ss.done else ""}</li>'
+            for i, (k, label, *_) in enumerate(MISSIONS, 1))
         html(f'<div class="bp-side"><h4>Party items · {len(got)}/4</h4><div class="bp-items">{items}</div>'
              f'<h4>Missions · {len(ss.done)}/{len(MISSIONS)}</h4><ul class="bp-mlist">{rows}</ul></div>')
         st.write("")
@@ -316,9 +383,52 @@ def postit(key: str, text: str, ko: str = "") -> None:
         return
     with st.container(key=f"postit_{key}"):
         html(f'<div class="pi-t">{text}</div>' + (f'<div class="pi-k">{ko}</div>' if ko else ""))
-        if st.button("Got it", key=f"pi_{key}", icon=":material/check:"):
+        if st.button("알겠어!", key=f"pi_{key}"):
             ss.tips_seen.add(key)
             st.rerun()
+
+
+# ---------------------------------------------------------------- Axo feedback
+def _md(text: str) -> str:
+    """Escape text and keep **bold**."""
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", _h.escape(text))
+
+
+def feedback(kind: str, text: str) -> None:
+    """kind: correct | wrong | hint. A sticker word + message (Axo reacts in the dock)."""
+    word = {"correct": "Nice!", "wrong": "Almost!", "hint": "Hint"}[kind]
+    html(f'<div class="bp-fb {kind}"><span class="bp-stk {kind}">{word}</span><div class="msg">{_md(text)}</div></div>')
+
+
+def clear_banner(title: str = "Mission Clear!", sub: str = "") -> None:
+    html(f'<div class="bp-clear"><div><b>{title}</b><p>{sub}</p></div><div class="bp-stamp">Clear!</div></div>')
+
+
+# ---------------------------------------------------------------- Axo dock (fixed bottom-right)
+LINES = {
+    "correct": ["Nice! 정답이야!", "완벽해!", "좋아, 그거야!", "역시 잘하네!"],
+    "wrong": ["괜찮아, 다시 보자!", "아깝다! 정답을 확인해 봐.", "틀려도 괜찮아!"],
+    "hint": ["힌트를 보고 한 번 더!", "음... 힌트를 읽어 봐!", "거의 다 왔어!"],
+    "celebrate": ["미션 클리어!", "파티 아이템 획득!", "최고야!"],
+}
+
+
+def react(mood: str, line: str = "") -> None:
+    """Make Axo react on the next render (call right before st.rerun())."""
+    st.session_state["_axo"] = (mood, line or random.choice(LINES.get(mood, [""])))
+
+
+def dock() -> None:
+    """Axo stands in one fixed spot and shows the latest reaction once."""
+    mood, line = st.session_state.pop("_axo", ("default", ""))
+    art = {"hint": "think"}.get(mood, mood)
+    bubble = f'<div class="bp-say-bubble">{_h.escape(line)}</div>' if line else ""
+    html(f'<div class="bp-dock {mood}">{bubble}<div class="ax">{axo.svg(art)}</div></div>')
+
+
+def prize(key: str, label: str, got: bool, note: str) -> str:
+    return (f'<div class="bp-prize"><div class="s{"" if got else " off"}">{axo.item(key, 54)}</div>'
+            f'<b>{label}</b><small>{note}</small></div>')
 
 
 # ---------------------------------------------------------------- questions with hints
@@ -341,19 +451,21 @@ def ask(qid: str, prompt: str, options: list, answer: str, hint: str, explain: s
                 elif choice == answer:
                     q.update(done=True, correct=True, first=(q["att"] == 0))
                     st.session_state["_cheer"] = True
+                    react("correct")
                     st.rerun()
                 else:
                     q["att"] += 1
                     if q["att"] >= 2:
                         q.update(done=True)
+                    react("wrong" if q["att"] >= 2 else "hint")
                     st.rerun()
             if q["att"] == 1:
-                st.info(f"Hint: {hint}", icon=":material/lightbulb:")
+                feedback("hint", hint)
         else:
             if q["correct"]:
-                st.success(f"Correct! {explain}", icon=":material/check_circle:")
+                feedback("correct", f"Correct! {explain}")
             else:
-                st.error(f"The answer is **{answer}**. {explain}", icon=":material/info:")
+                feedback("wrong", f"The answer is **{answer}**. {explain}")
             if on_reveal:
                 on_reveal()
     return q["done"]
@@ -362,6 +474,7 @@ def ask(qid: str, prompt: str, options: list, answer: str, hint: str, explain: s
 def record(qid: str, correct: bool, first: bool) -> None:
     """Save a result from a custom activity (typing, ordering...) in the same format as ask()."""
     st.session_state.qs[qid] = {"att": 0 if first else 1, "done": True, "first": first, "correct": correct}
+    react("correct" if correct else "wrong")
 
 
 def all_done(qids) -> bool:
@@ -382,7 +495,7 @@ def fanfare(big: bool = False) -> None:
     notes = "[[523.25,0,.14],[659.25,.15,.14],[783.99,.3,.14],[1046.5,.45,.28]]" if big else "[[659.25,0,.1],[987.77,.1,.18]]"
     confetti = """
 const c=document.createElement('canvas');c.width=innerWidth;c.height=120;document.body.appendChild(c);
-const x=c.getContext('2d'),cols=['#C0157A','#E86BAE','#FBE8F2','#8E8E93','#D1D1D6'];
+const x=c.getContext('2d'),cols=['#C0157A','#F7B6D2','#FFC93C','#F06AA8','#FFE4F0'];
 const P=Array.from({length:70},()=>({x:Math.random()*c.width,y:-Math.random()*120,w:4+Math.random()*6,h:3+Math.random()*4,
  v:1.5+Math.random()*2.5,r:Math.random()*6,c:cols[Math.floor(Math.random()*cols.length)]}));
 let f=0;(function a(){x.clearRect(0,0,c.width,c.height);P.forEach(p=>{p.y+=p.v;p.r+=.1;x.save();x.translate(p.x,p.y);x.rotate(p.r);
@@ -412,18 +525,20 @@ def ask_text(qid: str, prompt_html: str, answers: list, hint: str, explain: str 
                 elif norm(typed) in [norm(a) for a in answers]:
                     q.update(done=True, correct=True, first=(q["att"] == 0))
                     st.session_state["_cheer"] = True
+                    react("correct")
                     st.rerun()
                 else:
                     q["att"] += 1
                     if q["att"] >= 2:
                         q.update(done=True)
+                    react("wrong" if q["att"] >= 2 else "hint")
                     st.rerun()
             if q["att"] == 1:
-                st.info(f"Hint: {hint}", icon=":material/lightbulb:")
+                feedback("hint", hint)
         elif q["correct"]:
-            st.success(f"Correct! {explain}", icon=":material/check_circle:")
+            feedback("correct", f"Correct! {explain}")
         else:
-            st.error(f"The answer is **{answers[0]}**. {explain}", icon=":material/info:")
+            feedback("wrong", f"The answer is **{answers[0]}**. {explain}")
     return q["done"]
 
 
@@ -438,8 +553,13 @@ def finish(key: str = "") -> None:
     cheer_if_needed()
     sidebar()
     if key:
+        if key in st.session_state.done:
+            item = MISSION[key][4]
+            clear_banner(f"{MISSION[key][1]} clear!",
+                         f"New party item: {dict(PARTY_ITEMS)[item]}" if item else "Great job! On to the next mission.")
         st.write("")
         next_button(key)
+    dock()
 
 
 # ---------------------------------------------------------------- speech (runs in the browser)
@@ -456,9 +576,10 @@ def speak(text: str, label: str = "Listen", rate_control: bool = False) -> None:
     embed(f"""
 <html><body style="margin:0;background:transparent;font-family:-apple-system,Segoe UI,Roboto,sans-serif">
 <style>
-button,select{{font:600 13px/1 -apple-system,Segoe UI,Roboto,sans-serif;height:32px;border-radius:10px;border:1px solid #D1D1D6;
- background:#fff;color:#1C1C1E;padding:0 12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin-right:6px}}
-button:hover{{border-color:{MAG};color:{MAG}}} #p{{background:{MAG};border-color:{MAG};color:#fff}}
+button,select{{font:800 13px/1 Nunito,-apple-system,Segoe UI,Roboto,sans-serif;height:32px;border-radius:12px;border:2px solid {LINE};
+ background:#fff;color:{INK};padding:0 12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin-right:6px;box-shadow:0 3px 0 {LINE}}}
+button:active{{transform:translateY(2px);box-shadow:0 1px 0 {LINE}}}
+button:hover{{color:{MAG}}} #p{{background:{MAG};border-color:{MAG};color:#fff;box-shadow:0 3px 0 {MAG_DARK}}}
 </style>
 <button id="p">{_PLAY}{label}</button>{rate}
 <script>
