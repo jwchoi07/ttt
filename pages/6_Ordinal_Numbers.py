@@ -112,16 +112,17 @@ with st.container(key="card_typing"):
                 ui.record(f"ordinal_t{ss.ty_n}", True, ss.ty_att == 0); ss.ty_done = True; ss["_cheer"] = True
             else:
                 ss.ty_att += 1
+                ui.react("hint")
                 if ss.ty_att >= 2:
                     ui.record(f"ordinal_t{ss.ty_n}", False, False); ss.ty_done = True
             st.rerun()
         if ss.ty_att == 1:
-            st.info(f"Hint: 달은 **{mname}**, 날짜에는 st / nd / rd / th를 붙여요.", icon=":material/lightbulb:")
+            ui.feedback("hint", f"달은 **{mname}**, 날짜에는 st / nd / rd / th를 붙여요.")
     else:
         if ss.qs[f"ordinal_t{ss.ty_n}"]["correct"]:
-            st.success(f"정답! {mname} {WORDS[d]} / {mname} {d}{suffix(d)}", icon=":material/check_circle:")
+            ui.feedback("correct", f"정답! {mname} {WORDS[d]} / {mname} {d}{suffix(d)}")
         else:
-            st.error(f"정답은 **{mname} {d}{suffix(d)}** ({mname} {WORDS[d]})", icon=":material/info:")
+            ui.feedback("wrong", f"정답은 **{mname} {d}{suffix(d)}** ({mname} {WORDS[d]})")
         if st.button("다음 생일", icon=":material/arrow_forward:"):
             ss.ty_n += 1
             nm = random.randint(1, 12)
