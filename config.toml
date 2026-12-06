@@ -1,0 +1,10 @@
+# App theme — "Night sands" palette (fixed)
+# #CBBD93 sand · #FAE8B4 cream · #80775C taupe · #574A24 dark olive
+
+[theme]
+base = "light"
+primaryColor = "#574A24"            # buttons, links, focus
+backgroundColor = "#FAE8B4"         # page background
+secondaryBackgroundColor = "#CBBD93" # sidebar, input boxes, cards
+textColor = "#574A24"               # main text
+borderColor = "#80775C"             # widget borders
