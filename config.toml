@@ -1,0 +1,10 @@
+# App theme — Duolingo-style rounded UI with a magenta accent
+
+[theme]
+base = "light"
+primaryColor = "#C0157A"             # magenta: buttons, links, focus
+backgroundColor = "#FFF8FB"          # very light pink page
+secondaryBackgroundColor = "#FBEFF5" # input boxes
+textColor = "#2B2230"                # dark plum text
+borderColor = "#F0DCE6"              # soft pink borders
+baseRadius = "14px"
