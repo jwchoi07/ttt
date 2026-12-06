@@ -83,18 +83,18 @@ with t2:
                         else:
                             ss[att_key] += 1
                             ss[ok_key] = []
+                            ui.react("hint")
                             if ss[att_key] >= 2:
                                 ui.record(qid, False, False)
                         st.rerun()
                 if ss[att_key] == 1:
-                    st.info(f"Hint: “{target[0]}”로 시작하고, 그다음에 do/be를 써요. (의문사 + do/be + 주어 …)",
-                            icon=":material/lightbulb:")
+                    ui.feedback("hint", f"“{target[0]}”로 시작하고, 그다음에 do/be를 써요. (의문사 + do/be + 주어 …)")
             else:
                 answer = " ".join(target)
                 if ss.qs[qid]["correct"]:
-                    st.success(f"정답! {answer}", icon=":material/check_circle:")
+                    ui.feedback("correct", f"정답! {answer}")
                 else:
-                    st.error(f"정답은 **{answer}**", icon=":material/info:")
+                    ui.feedback("wrong", f"정답은 **{answer}**")
 
 with t3:
     st.caption("어순이 틀린 문장을 보고 바르게 고친 문장을 고르세요.")
